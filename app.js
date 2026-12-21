@@ -1,7 +1,7 @@
 import { firebaseConfig } from "./firebase-config.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
-  getAuth, onAuthStateChanged, signInAnonymously, GoogleAuthProvider, signInWithPopup, signOut
+  getAuth, onAuthStateChanged, signInAnonymously
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   getDatabase, ref, onValue, update, set, remove, increment, serverTimestamp
@@ -76,14 +76,15 @@ const db = getDatabase(app);
 // ---------------------------------------------------------------- 상태
 const S = {
   user: null,
-  adminUid: undefined,          // undefined = 아직 모름, null = 미등록
+  myAdmin: false,               // 이 브라우저가 교사 비밀번호로 로그인했는지
+  hasPassword: false,           // 교사 비밀번호가 만들어져 있는지
   config: null,
   suggestions: {},
   myCount: 0,
   hasVoted: false,
   tally: {},
   voterCount: 0,
-  loaded: { config: false, suggestions: false, admin: false },
+  loaded: { config: false, suggestions: false, me: false, meta: false },
   preview: false,               // 교사가 학생 화면 미리보기 중
 };
 let selected = new Set();
@@ -91,8 +92,7 @@ let userSubs = [];               // 로그인 사용자별 구독 해제 함수
 let tallyUnsub = null, votersUnsub = null;
 
 const cfg = () => Object.assign({ phase: "suggest", maxVotes: 1, maxSuggest: 1, rulesText: "" }, S.config || {});
-const isGoogle = () => !!S.user && S.user.providerData.some((p) => p.providerId === "google.com");
-const isAdmin = () => !!S.user && S.adminUid === S.user.uid;
+const isAdmin = () => !!S.user && S.myAdmin;
 
 // ---------------------------------------------------------------- 인증 & 구독
 onAuthStateChanged(auth, (user) => {
@@ -114,7 +114,8 @@ onAuthStateChanged(auth, (user) => {
     showStatus("⚠️", "데이터를 읽을 수 없어요", "보안 규칙이 올바르게 등록되었는지 확인해 주세요. (README 4단계)");
   }));
 
-  sub("admin", (v) => { S.adminUid = v || null; S.loaded.admin = true; syncListeners(); render(); });
+  sub("meta/hasPassword", (v) => { S.hasPassword = v === true; S.loaded.meta = true; render(); });
+  sub(`admins/${user.uid}`, (v) => { S.myAdmin = v != null; S.loaded.me = true; syncListeners(); render(); });
   sub("config", (v) => { S.config = v; S.loaded.config = true; syncListeners(); render(); });
   sub("suggestions", (v) => {
     S.suggestions = v || {};
@@ -133,7 +134,12 @@ function syncListeners() {
   } else if (!wantTally) stopTally();
 
   if (isAdmin() && !votersUnsub) {
-    votersUnsub = onValue(ref(db, "voters"), (s) => { S.voterCount = s.exists() ? Object.keys(s.val()).length : 0; render(); }, () => { votersUnsub = null; });
+    votersUnsub = onValue(ref(db, "voters"), (s) => { S.voterCount = s.exists() ? Object.keys(s.val()).length : 0; render(); }, () => {
+      // 다른 기기에서 비밀번호가 바뀌어 교사 권한이 사라진 경우 → 다시 로그인하도록
+      votersUnsub = null;
+      remove(ref(db, `admins/${S.user.uid}`)).catch(() => {});
+      toast("비밀번호가 바뀌었어요. 다시 로그인해 주세요.");
+    });
   } else if (!isAdmin()) stopVoters();
 }
 function stopTally() { if (tallyUnsub) { tallyUnsub(); tallyUnsub = null; } S.tally = {}; }
@@ -146,31 +152,19 @@ const sortedSuggestions = () =>
     .sort((a, b) => a.at - b.at);
 
 function render() {
-  if (!S.user || !S.loaded.config || !S.loaded.suggestions || !S.loaded.admin) return;
+  if (!S.user || !S.loaded.config || !S.loaded.suggestions || !S.loaded.me || !S.loaded.meta) return;
   const c = cfg();
 
-  $("teacherLoginBtn").classList.toggle("hidden", !(isTeacherUrl && !isGoogle()));
   $("backToAdminBtn").classList.toggle("hidden", !(isAdmin() && S.preview));
 
-  ["viewStatus", "viewSuggest", "viewVote", "viewResult", "viewAdmin"].forEach((v) => $(v).classList.add("hidden"));
-
-  // 구글로 로그인했지만 관리자가 아닌 경우
-  if (isGoogle() && !isAdmin()) {
-    if (S.adminUid === null) {
-      showStatus("🔑", "관리자 등록",
-        `<b>${esc(S.user.email || "")}</b> 계정을 이 투표의 관리자로 등록할까요?<br>처음 한 번만 하면 됩니다.<br><br>
-         <button id="claimBtn">관리자로 등록</button> <button class="ghost" id="cancelClaimBtn">취소</button>`);
-      $("claimBtn").onclick = claimAdmin;
-      $("cancelClaimBtn").onclick = () => signOut(auth);
-    } else {
-      showStatus("🚫", "관리자 계정이 아니에요",
-        `이 투표는 다른 계정이 관리자로 등록되어 있어요.<br><br><button class="ghost" id="outBtn">로그아웃</button>`);
-      $("outBtn").onclick = () => signOut(auth);
-    }
-    $("badge").textContent = "교사 로그인";
+  // 교사 주소(?teacher)로 들어왔지만 아직 로그인 전 → 비밀번호 화면
+  if (isTeacherUrl && !isAdmin()) {
+    renderLogin();
     return;
   }
+  loginMode = null;
 
+  ["viewStatus", "viewSuggest", "viewVote", "viewResult", "viewAdmin"].forEach((v) => $(v).classList.add("hidden"));
   setPhase(c.phase);
   if (c.phase !== "result") confettiShown = false;
 
@@ -343,25 +337,79 @@ $("voteSubmit").addEventListener("click", async () => {
 });
 
 // ---------------------------------------------------------------- 교사 동작
-$("teacherLoginBtn").addEventListener("click", async () => {
-  try { await signInWithPopup(auth, new GoogleAuthProvider()); }
-  catch (err) {
-    console.error(err);
-    if (err.code === "auth/unauthorized-domain") toast("Firebase 콘솔의 승인된 도메인에 이 주소를 추가해 주세요.");
-    else if (err.code !== "auth/popup-closed-by-user") toast("로그인에 실패했어요.");
+// 교사 로그인 화면 (입력 중인 비밀번호가 지워지지 않도록 모드가 바뀔 때만 다시 그림)
+let loginMode = null;
+function renderLogin() {
+  const mode = S.hasPassword ? "enter" : "create";
+  if (loginMode === mode && !$("viewStatus").classList.contains("hidden")) return;
+  loginMode = mode;
+  if (mode === "create") {
+    showStatus("🔑", "교사 비밀번호 만들기",
+      `처음 사용하시네요. 교사 화면에 들어갈 비밀번호를 정해 주세요.<br>학생들이 모르는 비밀번호로 정하세요. (4자 이상)
+       <form id="loginForm" class="login-form" autocomplete="off">
+         <input type="password" id="pw1" maxlength="50" placeholder="새 비밀번호">
+         <input type="password" id="pw2" maxlength="50" placeholder="비밀번호 확인">
+         <button type="submit">비밀번호 만들기</button>
+         <div class="err" id="loginErr"></div>
+       </form>`);
+  } else {
+    showStatus("🔒", "교사 로그인",
+      `교사 비밀번호를 입력해 주세요.
+       <form id="loginForm" class="login-form" autocomplete="off">
+         <input type="password" id="pw1" maxlength="50" placeholder="비밀번호">
+         <button type="submit">로그인</button>
+         <div class="err" id="loginErr"></div>
+       </form>`);
   }
+  $("badge").textContent = "교사 로그인";
+  $("loginForm").addEventListener("submit", onLogin);
+  $("pw1").focus();
+}
+
+async function onLogin(e) {
+  e.preventDefault();
+  const pw = $("pw1").value;
+  const err = $("loginErr");
+  err.textContent = "";
+  if (pw.length < 4) { err.textContent = "비밀번호는 4자 이상이어야 해요."; return; }
+  const uid = S.user.uid;
+  try {
+    if (loginMode === "create") {
+      if (pw !== $("pw2").value) { err.textContent = "두 비밀번호가 서로 달라요."; return; }
+      await update(ref(db), { "secret/password": pw, "meta/hasPassword": true, [`admins/${uid}`]: pw });
+      if (!S.config) await set(ref(db, "config"), { phase: "suggest", maxVotes: 1, maxSuggest: 1, rulesText: "" });
+      toast("비밀번호를 만들었어요. 다음부터는 이 비밀번호로 들어오세요.");
+    } else {
+      await set(ref(db, `admins/${uid}`), pw);
+      toast("교사 화면에 들어왔어요.");
+    }
+  } catch (ex) {
+    console.error(ex);
+    err.textContent = loginMode === "create"
+      ? "만들지 못했어요. 이미 다른 곳에서 비밀번호가 만들어졌을 수 있어요."
+      : "비밀번호가 맞지 않아요.";
+    $("pw1").value = "";
+  }
+}
+
+$("logoutBtn").addEventListener("click", async () => {
+  S.preview = false;
+  await remove(ref(db, `admins/${S.user.uid}`)).catch(() => {});
+  toast("로그아웃했어요.");
 });
-$("logoutBtn").addEventListener("click", () => { S.preview = false; signOut(auth); });
 $("previewBtn").addEventListener("click", () => { S.preview = true; render(); window.scrollTo(0, 0); });
 $("backToAdminBtn").addEventListener("click", () => { S.preview = false; render(); window.scrollTo(0, 0); });
 
-async function claimAdmin() {
-  try {
-    await set(ref(db, "admin"), S.user.uid);
-    if (!S.config) await set(ref(db, "config"), { phase: "suggest", maxVotes: 1, maxSuggest: 1, rulesText: "" });
-    toast("관리자로 등록되었어요.");
-  } catch (err) { console.error(err); toast("등록하지 못했어요. 이미 다른 관리자가 있을 수 있어요."); }
-}
+$("changePwForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const a = $("newPw1").value, b = $("newPw2").value;
+  if (a.length < 4) { toast("비밀번호는 4자 이상이어야 해요."); return; }
+  if (a !== b) { toast("두 비밀번호가 서로 달라요."); return; }
+  if (!confirm("비밀번호를 바꿀까요? 다른 기기에서 로그인한 교사 화면은 모두 로그아웃됩니다.")) return;
+  // 교사 목록을 새 비밀번호로 이 기기만 남기고 초기화
+  const ok = await adminWrite({ "secret/password": a, admins: { [S.user.uid]: a } }, "비밀번호를 바꿨어요.");
+  if (ok) { $("newPw1").value = ""; $("newPw2").value = ""; }
+});
 
 async function adminWrite(updates, okMsg) {
   try { await update(ref(db), updates); if (okMsg) toast(okMsg); return true; }

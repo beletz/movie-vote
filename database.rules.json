@@ -1,24 +1,40 @@
 {
   "rules": {
-    "admin": {
+    "meta": {
       ".read": "auth != null",
-      ".write": "auth != null && !data.exists() && newData.val() === auth.uid && auth.token.firebase.sign_in_provider === 'google.com'"
+      "hasPassword": {
+        ".write": "auth != null && !data.exists() && newData.val() === true && newData.parent().parent().child('secret/password').exists()"
+      }
+    },
+    "secret": {
+      ".read": false,
+      "password": {
+        ".write": "auth != null && ((!data.exists() && newData.parent().parent().child('meta/hasPassword').val() === true) || (root.child('admins').child(auth.uid).exists() && root.child('admins').child(auth.uid).val() === data.val()))",
+        ".validate": "newData.isString() && newData.val().length >= 4 && newData.val().length <= 50"
+      }
+    },
+    "admins": {
+      ".write": "auth != null && root.child('admins').child(auth.uid).exists() && root.child('admins').child(auth.uid).val() === root.child('secret/password').val()",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && (!newData.exists() || newData.val() === newData.parent().parent().child('secret/password').val())"
+      }
     },
     "config": {
       ".read": "auth != null",
-      ".write": "auth != null && root.child('admin').val() === auth.uid"
+      ".write": "auth != null && root.child('admins').child(auth.uid).exists() && root.child('admins').child(auth.uid).val() === root.child('secret/password').val()"
     },
     "suggestions": {
       ".read": "auth != null",
-      ".write": "auth != null && root.child('admin').val() === auth.uid",
+      ".write": "auth != null && root.child('admins').child(auth.uid).exists() && root.child('admins').child(auth.uid).val() === root.child('secret/password').val()",
       "$key": {
         ".write": "auth != null && !data.exists() && newData.exists() && root.child('config/phase').val() === 'suggest' && newData.parent().parent().child('suggestCount').child(auth.uid).val() === (root.child('suggestCount').child(auth.uid).exists() ? root.child('suggestCount').child(auth.uid).val() : 0) + 1",
         ".validate": "newData.hasChildren(['title']) && newData.child('title').isString() && newData.child('title').val().length > 0 && newData.child('title').val().length <= 50"
       }
     },
     "suggestCount": {
-      ".read": "auth != null && root.child('admin').val() === auth.uid",
-      ".write": "auth != null && root.child('admin').val() === auth.uid",
+      ".read": "auth != null && root.child('admins').child(auth.uid).exists() && root.child('admins').child(auth.uid).val() === root.child('secret/password').val()",
+      ".write": "auth != null && root.child('admins').child(auth.uid).exists() && root.child('admins').child(auth.uid).val() === root.child('secret/password').val()",
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
         ".write": "auth != null && auth.uid === $uid && root.child('config/phase').val() === 'suggest'",
@@ -26,8 +42,8 @@
       }
     },
     "voters": {
-      ".read": "auth != null && root.child('admin').val() === auth.uid",
-      ".write": "auth != null && root.child('admin').val() === auth.uid",
+      ".read": "auth != null && root.child('admins').child(auth.uid).exists() && root.child('admins').child(auth.uid).val() === root.child('secret/password').val()",
+      ".write": "auth != null && root.child('admins').child(auth.uid).exists() && root.child('admins').child(auth.uid).val() === root.child('secret/password').val()",
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
         ".write": "auth != null && auth.uid === $uid && !data.exists() && root.child('config/phase').val() === 'vote'",
@@ -35,8 +51,8 @@
       }
     },
     "tally": {
-      ".read": "auth != null && (root.child('admin').val() === auth.uid || root.child('config/phase').val() === 'result')",
-      ".write": "auth != null && root.child('admin').val() === auth.uid",
+      ".read": "auth != null && ((root.child('admins').child(auth.uid).exists() && root.child('admins').child(auth.uid).val() === root.child('secret/password').val()) || root.child('config/phase').val() === 'result')",
+      ".write": "auth != null && root.child('admins').child(auth.uid).exists() && root.child('admins').child(auth.uid).val() === root.child('secret/password').val()",
       "$key": {
         ".write": "auth != null && root.child('config/phase').val() === 'vote' && root.child('suggestions').child($key).exists() && !root.child('voters').child(auth.uid).exists() && newData.parent().parent().child('voters').child(auth.uid).val() === true && newData.val() === (data.exists() ? data.val() : 0) + 1"
       }

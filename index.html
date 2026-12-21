@@ -136,12 +136,12 @@
   h2 { margin: 0 0 8px; font-size: 1.6rem; font-weight: 800; letter-spacing: -.02em; }
   h3 { margin: 0 0 14px; font-size: 1.05rem; font-weight: 800; display: flex; align-items: center; gap: 8px; }
   .count-pill { font-size: .8rem; padding: 2px 10px; border-radius: 999px; background: rgba(247, 197, 72, .15); color: var(--gold); }
-  p.sub { margin: 0 0 20px; color: var(--muted); line-height: 1.6; }
+  .sub { margin: 0 0 20px; color: var(--muted); line-height: 1.6; }
   .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   label { color: var(--ink); font-weight: 600; }
 
   /* ---------- 입력 ---------- */
-  input[type="text"], input[type="number"], textarea {
+  input[type="text"], input[type="password"], input[type="number"], textarea {
     font: inherit; font-size: 1.05rem; color: var(--ink);
     padding: 14px 16px; border: 1.5px solid var(--line); border-radius: 12px; outline: none;
     background: rgba(0, 0, 0, .3); transition: border-color .2s, box-shadow .2s;
@@ -276,7 +276,7 @@
   .center { text-align: center; padding: 50px 26px; }
   .center .big { font-size: 3.6rem; margin-bottom: 10px; animation: float 3s ease-in-out infinite; }
   @keyframes float { 50% { transform: translateY(-8px); } }
-  .center p.sub { margin-bottom: 0; }
+  .center .sub { margin-bottom: 0; }
   .center code { color: var(--gold); }
 
   .err { color: #ff8a8e; font-size: .92rem; min-height: 1.3em; margin-top: 8px; font-weight: 600; }
@@ -295,6 +295,8 @@
   }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
   .hidden { display: none !important; }
+  .login-form { display: grid; gap: 10px; max-width: 320px; margin: 22px auto 0; }
+  .login-form input { text-align: center; }
 
   /* 축하 효과 */
   .confetti { position: fixed; top: -12px; width: 9px; height: 14px; z-index: 30; pointer-events: none; border-radius: 2px; animation: fall linear forwards; }
@@ -336,7 +338,7 @@
   <section id="viewStatus" class="card center">
     <div class="big" id="statusIcon">🍿</div>
     <h2 id="statusTitle">연결 중…</h2>
-    <p class="sub" id="statusText">잠시만 기다려 주세요.</p>
+    <div class="sub" id="statusText">잠시만 기다려 주세요.</div>
   </section>
 
   <!-- 학생: 의견 제시 -->
@@ -469,13 +471,20 @@
         <button class="danger" id="resetBtn">전체 초기화</button>
       </div>
       <p class="hint">되돌리기: 투표 기록만 지우고 영화 목록은 유지합니다.<br>전체 초기화: 영화 목록·투표 기록을 모두 지웁니다(조건 문구는 유지).</p>
+      <hr class="divider">
+      <h3>🔑 교사 비밀번호 바꾸기</h3>
+      <form id="changePwForm" class="row" autocomplete="off">
+        <input type="password" id="newPw1" maxlength="50" placeholder="새 비밀번호" style="flex: 1; min-width: 160px;">
+        <input type="password" id="newPw2" maxlength="50" placeholder="새 비밀번호 확인" style="flex: 1; min-width: 160px;">
+        <button type="submit" class="ghost">변경</button>
+      </form>
+      <p class="hint">바꾸면 다른 기기에서 로그인해 둔 교사 화면은 모두 로그아웃됩니다.</p>
     </div>
   </section>
 </main>
 
 <footer>
   <div class="row">
-    <button class="ghost small hidden" id="teacherLoginBtn">🔒 교사 로그인 (Google)</button>
     <button class="ghost small hidden" id="backToAdminBtn">← 교사 화면으로</button>
   </div>
   🎬 모든 제안과 투표는 익명으로 처리됩니다

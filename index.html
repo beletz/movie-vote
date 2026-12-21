@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>우리 반 영화 투표</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎬</text></svg>">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+  :root {
+    --bg: #0d0b14;
+    --bg-2: #171325;
+    --card: rgba(255, 255, 255, .055);
+    --card-strong: rgba(255, 255, 255, .09);
+    --line: rgba(255, 255, 255, .12);
+    --ink: #f6f1e7;
+    --muted: #a9a2b8;
+    --gold: #f7c548;
+    --gold-2: #ff9f43;
+    --red: #e5484d;
+    --ok: #3ccf91;
+    --radius: 18px;
+    --shadow: 0 20px 50px -20px rgba(0, 0, 0, .7);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; flex-direction: column;
+    font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+    color: var(--ink);
+    background:
+      radial-gradient(ellipse 60% 45% at 15% -5%, rgba(247, 197, 72, .18), transparent 70%),
+      radial-gradient(ellipse 55% 40% at 90% 0%, rgba(229, 72, 77, .20), transparent 70%),
+      radial-gradient(ellipse 80% 60% at 50% 110%, rgba(120, 80, 220, .18), transparent 70%),
+      var(--bg);
+    background-attachment: fixed;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* 양옆 커튼 */
+  body::before, body::after {
+    content: ""; position: fixed; top: 0; bottom: 0; width: 7vw; max-width: 90px; z-index: 0; pointer-events: none;
+    background: repeating-linear-gradient(90deg, #5a0f17 0 14px, #7d1622 14px 26px, #4a0b12 26px 34px);
+    box-shadow: inset 0 0 40px rgba(0, 0, 0, .6);
+    opacity: .85;
+  }
+  body::before { left: 0; mask-image: linear-gradient(90deg, #000 30%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 30%, transparent); }
+  body::after { right: 0; mask-image: linear-gradient(270deg, #000 30%, transparent); -webkit-mask-image: linear-gradient(270deg, #000 30%, transparent); }
+
+  /* ---------- 헤더 (극장 간판) ---------- */
+  header {
+    position: relative; z-index: 2;
+    padding: 18px 28px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    background: linear-gradient(180deg, rgba(23, 19, 37, .95), rgba(13, 11, 20, .8));
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+  }
+  header::after { /* 전구 */
+    content: ""; position: absolute; left: 0; right: 0; bottom: -4px; height: 8px;
+    background: radial-gradient(circle, var(--gold) 0 2.5px, transparent 3.5px) 0 0 / 22px 8px repeat-x;
+    filter: drop-shadow(0 0 4px var(--gold));
+    animation: bulbs 1.6s steps(2) infinite;
+  }
+  @keyframes bulbs { 50% { opacity: .45; } }
+  .logo { display: flex; align-items: center; gap: 12px; }
+  .logo-icon {
+    width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-size: 1.4rem;
+    background: linear-gradient(135deg, var(--gold), var(--gold-2));
+    box-shadow: 0 6px 20px -6px rgba(247, 197, 72, .7);
+  }
+  header h1 { margin: 0; font-size: 1.25rem; font-weight: 800; letter-spacing: -.02em; }
+  header h1 small { display: block; font-size: .72rem; font-weight: 600; color: var(--muted); letter-spacing: .18em; }
+  .badge {
+    font-size: .82rem; padding: 7px 14px; border-radius: 999px; font-weight: 700; white-space: nowrap;
+    color: var(--gold); background: rgba(247, 197, 72, .12); border: 1px solid rgba(247, 197, 72, .35);
+  }
+  .badge::before { content: "● "; color: var(--red); animation: rec 1.2s infinite; }
+  @keyframes rec { 50% { opacity: .2; } }
+
+  main { position: relative; z-index: 1; flex: 1; width: 100%; max-width: 780px; margin: 0 auto; padding: 30px 22px 50px; }
+
+  /* ---------- 단계 표시 ---------- */
+  .steps { list-style: none; display: flex; gap: 8px; margin: 0 0 22px; padding: 0; counter-reset: s; }
+  .steps li {
+    flex: 1; counter-increment: s; position: relative;
+    padding: 10px 12px 10px 44px; border-radius: 12px; font-weight: 700; font-size: .92rem;
+    color: var(--muted); background: var(--card); border: 1px solid var(--line);
+    transition: all .3s;
+  }
+  .steps li::before {
+    content: counter(s); position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+    width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: .78rem;
+    background: rgba(255, 255, 255, .1);
+  }
+  body[data-phase="suggest"] .steps li[data-step="suggest"],
+  body[data-phase="vote"] .steps li[data-step="vote"],
+  body[data-phase="result"] .steps li[data-step="result"] {
+    color: #1b1407; background: linear-gradient(135deg, var(--gold), var(--gold-2)); border-color: transparent;
+    box-shadow: 0 8px 24px -10px rgba(247, 197, 72, .8);
+  }
+  body[data-phase="suggest"] .steps li[data-step="suggest"]::before,
+  body[data-phase="vote"] .steps li[data-step="vote"]::before,
+  body[data-phase="result"] .steps li[data-step="result"]::before { background: rgba(0, 0, 0, .18); }
+  body[data-phase="vote"] .steps li[data-step="suggest"],
+  body[data-phase="result"] .steps li[data-step="suggest"],
+  body[data-phase="result"] .steps li[data-step="vote"] { color: var(--ink); }
+  body[data-phase="vote"] .steps li[data-step="suggest"]::before,
+  body[data-phase="result"] .steps li[data-step="suggest"]::before,
+  body[data-phase="result"] .steps li[data-step="vote"]::before { content: "✓"; background: var(--ok); color: #06281a; }
+  body:not([data-phase]) .steps { display: none; }
+
+  /* ---------- 카드 ---------- */
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 26px; margin-bottom: 18px; box-shadow: var(--shadow);
+    backdrop-filter: blur(6px);
+    animation: rise .45s ease both;
+  }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+  .card.hero {
+    position: relative; overflow: hidden;
+    background: linear-gradient(135deg, rgba(247, 197, 72, .14), rgba(229, 72, 77, .10) 60%, rgba(255, 255, 255, .04));
+    border-color: rgba(247, 197, 72, .25);
+  }
+  .card.hero::after { /* 필름 스트립 */
+    content: ""; position: absolute; right: 26px; top: -40px; width: 64px; height: 160%;
+    transform: rotate(14deg); opacity: .07; pointer-events: none;
+    background:
+      repeating-linear-gradient(180deg, transparent 0 8px, #000 8px 18px) 7px 0 / 9px 100% no-repeat,
+      repeating-linear-gradient(180deg, transparent 0 8px, #000 8px 18px) calc(100% - 7px) 0 / 9px 100% no-repeat,
+      #fff;
+  }
+  .card.hero > *:not(.vote-bar) { position: relative; z-index: 1; }
+  .card.hero > .vote-bar { z-index: 2; }
+  .eyebrow { display: inline-block; font-size: .78rem; font-weight: 800; letter-spacing: .14em; color: var(--gold); margin-bottom: 8px; }
+  h2 { margin: 0 0 8px; font-size: 1.6rem; font-weight: 800; letter-spacing: -.02em; }
+  h3 { margin: 0 0 14px; font-size: 1.05rem; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+  .count-pill { font-size: .8rem; padding: 2px 10px; border-radius: 999px; background: rgba(247, 197, 72, .15); color: var(--gold); }
+  p.sub { margin: 0 0 20px; color: var(--muted); line-height: 1.6; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  label { color: var(--ink); font-weight: 600; }
+
+  /* ---------- 입력 ---------- */
+  input[type="text"], input[type="number"], textarea {
+    font: inherit; font-size: 1.05rem; color: var(--ink);
+    padding: 14px 16px; border: 1.5px solid var(--line); border-radius: 12px; outline: none;
+    background: rgba(0, 0, 0, .3); transition: border-color .2s, box-shadow .2s;
+  }
+  input::placeholder, textarea::placeholder { color: #6f6880; }
+  input:focus, textarea:focus { border-color: var(--gold); box-shadow: 0 0 0 4px rgba(247, 197, 72, .15); }
+  input:disabled { opacity: .5; }
+  input[type="text"] { flex: 1; min-width: 200px; }
+  input[type="number"] { width: 84px; text-align: center; font-weight: 700; }
+  textarea { width: 100%; min-height: 120px; resize: vertical; line-height: 1.6; }
+
+  /* ---------- 버튼 ---------- */
+  button {
+    font: inherit; font-weight: 800; border: none; border-radius: 12px; padding: 14px 22px; cursor: pointer;
+    color: #1b1407; background: linear-gradient(135deg, var(--gold), var(--gold-2));
+    box-shadow: 0 10px 24px -12px rgba(247, 197, 72, .9);
+    transition: transform .15s, box-shadow .15s, opacity .15s, filter .15s;
+  }
+  button:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.06); }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  button:disabled { opacity: .35; cursor: not-allowed; box-shadow: none; }
+  button.ghost { color: var(--ink); background: rgba(255, 255, 255, .06); border: 1px solid var(--line); box-shadow: none; }
+  button.ghost:hover:not(:disabled) { background: rgba(255, 255, 255, .12); }
+  button.danger { color: #fff; background: linear-gradient(135deg, #f0565b, #c22a36); box-shadow: 0 10px 24px -12px rgba(229, 72, 77, .9); }
+  button.ok { color: #06281a; background: linear-gradient(135deg, #5be3a8, #2bb67b); box-shadow: 0 10px 24px -12px rgba(60, 207, 145, .9); }
+  button.small { padding: 8px 12px; font-size: .85rem; border-radius: 10px; }
+  button:focus-visible, .option:focus-visible { outline: 3px solid rgba(247, 197, 72, .6); outline-offset: 2px; }
+
+  /* ---------- 조건 안내 ---------- */
+  .rules-box {
+    position: relative; margin-bottom: 20px; padding: 16px 18px 16px 54px; border-radius: 14px;
+    background: rgba(247, 197, 72, .09); border: 1px dashed rgba(247, 197, 72, .45);
+    white-space: pre-wrap; line-height: 1.7;
+  }
+  .rules-box::before { content: "📌"; position: absolute; left: 18px; top: 15px; font-size: 1.2rem; }
+  .rules-box b { display: block; margin-bottom: 2px; color: var(--gold); font-size: .9rem; }
+
+  /* ---------- 제출된 영화 (티켓) ---------- */
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; }
+  .chip {
+    position: relative; padding: 9px 16px 9px 30px; font-size: .95rem; font-weight: 600;
+    background: linear-gradient(135deg, rgba(255, 255, 255, .1), rgba(255, 255, 255, .04));
+    border: 1px solid var(--line); border-radius: 8px;
+    animation: pop .35s ease both;
+  }
+  .chip::before { content: "🎞"; position: absolute; left: 9px; top: 50%; transform: translateY(-50%); font-size: .8rem; }
+  @keyframes pop { from { opacity: 0; transform: scale(.85); } }
+  .empty { color: var(--muted); font-size: .95rem; }
+
+  /* ---------- 투표 항목 ---------- */
+  .options { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+  .option {
+    position: relative; display: flex; align-items: center; gap: 14px; padding: 18px 18px 18px 22px;
+    border: 1.5px solid var(--line); border-radius: 14px; cursor: pointer; user-select: none;
+    background: rgba(255, 255, 255, .04); font-size: 1.05rem; font-weight: 700;
+    transition: transform .15s, border-color .15s, background .15s, box-shadow .15s;
+  }
+  .option::after { /* 티켓 절취선 */
+    content: ""; position: absolute; left: 8px; top: 12px; bottom: 12px;
+    border-left: 2px dashed rgba(255, 255, 255, .12);
+  }
+  .option:hover:not(.locked) { transform: translateY(-2px); border-color: rgba(247, 197, 72, .5); }
+  .option.selected {
+    border-color: var(--gold); background: linear-gradient(135deg, rgba(247, 197, 72, .2), rgba(255, 159, 67, .08));
+    box-shadow: 0 10px 30px -14px rgba(247, 197, 72, .9);
+  }
+  .option.selected::after { border-color: rgba(247, 197, 72, .6); }
+  .option.locked { opacity: .35; cursor: not-allowed; }
+  .option .box {
+    width: 28px; height: 28px; flex: none; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .25);
+    display: grid; place-items: center; color: #1b1407; font-size: .95rem; font-weight: 900;
+    transition: all .15s;
+  }
+  .option.selected .box { background: var(--gold); border-color: var(--gold); transform: scale(1.08); }
+  .vote-bar {
+    position: sticky; bottom: 14px; margin-top: 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    background: rgba(23, 19, 37, .92); backdrop-filter: blur(10px);
+    border: 1px solid rgba(247, 197, 72, .3); border-radius: 16px; padding: 12px 12px 12px 20px;
+    box-shadow: 0 16px 40px -10px rgba(0, 0, 0, .8);
+  }
+  .counter { font-weight: 800; font-size: 1.05rem; }
+
+  /* ---------- 결과 ---------- */
+  .result-item {
+    margin-bottom: 12px; padding: 14px 16px; border-radius: 14px;
+    background: rgba(255, 255, 255, .035); border: 1px solid transparent;
+    animation: rise .5s ease both;
+  }
+  .result-item:nth-child(2) { animation-delay: .08s; } .result-item:nth-child(3) { animation-delay: .16s; }
+  .result-item:nth-child(4) { animation-delay: .24s; } .result-item:nth-child(n+5) { animation-delay: .3s; }
+  .result-item.top {
+    background: linear-gradient(135deg, rgba(247, 197, 72, .2), rgba(229, 72, 77, .1));
+    border-color: rgba(247, 197, 72, .45);
+    box-shadow: 0 0 40px -12px rgba(247, 197, 72, .7);
+  }
+  .result-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; font-weight: 700; }
+  .result-head .rank {
+    display: inline-grid; place-items: center; min-width: 38px; height: 30px; margin-right: 10px; padding: 0 8px;
+    border-radius: 8px; background: rgba(255, 255, 255, .08); color: var(--muted); font-size: .88rem; font-weight: 800;
+  }
+  .result-head .rank.medal { background: none; font-size: 1.5rem; min-width: 38px; padding: 0; }
+  .result-head .votes { font-weight: 800; color: var(--gold); white-space: nowrap; }
+  .result-item.top .result-head { font-size: 1.25rem; }
+  .bar-track { height: 12px; background: rgba(0, 0, 0, .35); border-radius: 999px; overflow: hidden; }
+  .bar-fill {
+    height: 100%; border-radius: 999px; width: 0;
+    background: linear-gradient(90deg, var(--gold-2), var(--gold));
+    box-shadow: 0 0 12px rgba(247, 197, 72, .6);
+    animation: grow 1s cubic-bezier(.2, .8, .2, 1) both;
+  }
+  @keyframes grow { from { width: 0; } to { width: var(--w); } }
+
+  /* ---------- 교사 화면 ---------- */
+  .admin-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+  .admin-list li {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    padding: 10px 10px 10px 16px; border-radius: 12px; background: rgba(255, 255, 255, .04); border: 1px solid var(--line);
+    font-weight: 600;
+  }
+  .admin-list li.empty { background: none; border: none; padding-left: 0; font-weight: 400; }
+  .stat { font-size: 2.6rem; font-weight: 900; color: var(--gold); margin: 0 4px; text-shadow: 0 0 24px rgba(247, 197, 72, .5); }
+  .hint { color: var(--muted); font-size: .88rem; margin-top: 10px; line-height: 1.6; }
+  .link-box {
+    flex: 1; font-family: ui-monospace, Consolas, monospace; font-size: .9rem; word-break: break-all;
+    padding: 12px 14px; border-radius: 10px; background: rgba(0, 0, 0, .35); border: 1px solid var(--line); color: var(--gold);
+  }
+  details summary { cursor: pointer; font-weight: 700; margin-top: 18px; color: var(--muted); }
+  details[open] summary { color: var(--ink); }
+  .divider { height: 1px; background: var(--line); margin: 20px 0; border: none; }
+
+  /* ---------- 상태 화면 ---------- */
+  .center { text-align: center; padding: 50px 26px; }
+  .center .big { font-size: 3.6rem; margin-bottom: 10px; animation: float 3s ease-in-out infinite; }
+  @keyframes float { 50% { transform: translateY(-8px); } }
+  .center p.sub { margin-bottom: 0; }
+  .center code { color: var(--gold); }
+
+  .err { color: #ff8a8e; font-size: .92rem; min-height: 1.3em; margin-top: 8px; font-weight: 600; }
+  .okmsg { color: var(--ok); font-size: .92rem; min-height: 0; margin-top: 8px; font-weight: 600; }
+  .err:empty, .okmsg:empty { min-height: 0; margin: 0; }
+
+  footer { position: relative; z-index: 1; text-align: center; padding: 18px 16px 28px; color: #5f586e; font-size: .8rem; }
+  footer .row { justify-content: center; margin-bottom: 10px; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 10px); z-index: 20;
+    padding: 13px 20px; border-radius: 12px; font-weight: 700;
+    color: #1b1407; background: linear-gradient(135deg, var(--gold), var(--gold-2));
+    box-shadow: 0 16px 40px -10px rgba(0, 0, 0, .8);
+    opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .hidden { display: none !important; }
+
+  /* 축하 효과 */
+  .confetti { position: fixed; top: -12px; width: 9px; height: 14px; z-index: 30; pointer-events: none; border-radius: 2px; animation: fall linear forwards; }
+  @keyframes fall { to { transform: translateY(110vh) rotate(720deg); opacity: .8; } }
+
+  @media (max-width: 600px) {
+    body::before, body::after { display: none; }
+    header { padding: 14px 16px; }
+    header h1 small { display: none; }
+    .card { padding: 20px; }
+    h2 { font-size: 1.35rem; }
+    .steps li { padding-left: 38px; font-size: .82rem; }
+    .steps li::before { left: 9px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .bar-fill { width: var(--w); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">🎬</div>
+    <h1><small>CLASS CINEMA</small>우리 반 영화 투표</h1>
+  </div>
+  <span class="badge" id="badge">연결 중…</span>
+</header>
+
+<main>
+  <ol class="steps" aria-label="진행 단계">
+    <li data-step="suggest">영화 제안</li>
+    <li data-step="vote">투표</li>
+    <li data-step="result">결과 발표</li>
+  </ol>
+
+  <!-- 연결 중 / 설정 필요 / 오류 -->
+  <section id="viewStatus" class="card center">
+    <div class="big" id="statusIcon">🍿</div>
+    <h2 id="statusTitle">연결 중…</h2>
+    <p class="sub" id="statusText">잠시만 기다려 주세요.</p>
+  </section>
+
+  <!-- 학생: 의견 제시 -->
+  <section id="viewSuggest" class="hidden">
+    <div class="card hero">
+      <span class="eyebrow">STEP 1 · 영화 제안</span>
+      <h2>어떤 영화를 보고 싶나요?</h2>
+      <p class="sub">이름은 남지 않아요. 제출한 제목은 그대로 투표 항목이 됩니다.</p>
+      <div class="rules-box hidden" id="rulesBox"><b>선생님이 정한 조건</b><span id="rulesText"></span></div>
+      <form id="suggestForm" class="row" autocomplete="off">
+        <input type="text" id="suggestInput" maxlength="50" placeholder="영화 제목을 입력하세요">
+        <button type="submit" id="suggestBtn">제출하기</button>
+      </form>
+      <div class="err" id="suggestErr"></div>
+      <div class="okmsg" id="suggestOk"></div>
+      <p class="hint" id="suggestQuota"></p>
+    </div>
+    <div class="card">
+      <h3>🍿 지금까지 나온 영화 <span class="count-pill" id="suggestCount">0</span></h3>
+      <div class="chips" id="suggestChips"></div>
+    </div>
+  </section>
+
+  <!-- 학생: 투표 -->
+  <section id="viewVote" class="hidden">
+    <div class="card hero" id="voteCard">
+      <span class="eyebrow">STEP 2 · 투표</span>
+      <h2>가장 보고 싶은 영화를 골라 주세요</h2>
+      <p class="sub">최대 <b id="maxVotesText"></b>개까지 고를 수 있어요. 누가 무엇을 골랐는지는 아무도 알 수 없어요.</p>
+      <div class="options" id="voteOptions"></div>
+      <div class="vote-bar">
+        <span class="counter" id="voteCounter"></span>
+        <button id="voteSubmit">🎟️ 투표하기</button>
+      </div>
+      <div class="err" id="voteErr"></div>
+    </div>
+    <div class="card center hidden" id="votedCard">
+      <div class="big">🎟️</div>
+      <h2>투표 완료!</h2>
+      <p class="sub">참여해 주셔서 고마워요.<br>선생님이 결과를 공개할 때까지 기다려 주세요.</p>
+    </div>
+  </section>
+
+  <!-- 결과 -->
+  <section id="viewResult" class="hidden">
+    <div class="card hero">
+      <span class="eyebrow">STEP 3 · 결과 발표</span>
+      <h2>🏆 우리 반이 고른 영화</h2>
+      <p class="sub" id="resultSummary"></p>
+      <div id="resultList"></div>
+    </div>
+  </section>
+
+  <!-- 관리자 -->
+  <section id="viewAdmin" class="hidden">
+    <div class="card hero">
+      <div class="row" style="justify-content: space-between;">
+        <div>
+          <span class="eyebrow">TEACHER</span>
+          <h2>교사 화면</h2>
+        </div>
+        <div class="row">
+          <button class="ghost small" id="previewBtn">👀 학생 화면 보기</button>
+          <button class="ghost small" id="logoutBtn">로그아웃</button>
+        </div>
+      </div>
+      <p class="sub" id="adminPhaseText"></p>
+      <h3>🔗 학생 접속 주소</h3>
+      <div class="row">
+        <span class="link-box" id="studentLink"></span>
+        <button class="ghost small" id="copyLinkBtn">복사</button>
+      </div>
+    </div>
+
+    <div class="card" id="adminRulesCard">
+      <h3>📌 의견 제시 조건</h3>
+      <textarea id="rulesInput" maxlength="1000" placeholder="예) 전체관람가 또는 12세 관람가 영화만&#10;상영 시간 2시간 이내&#10;학교에서 볼 수 있는 영화"></textarea>
+      <div class="row" style="margin-top: 12px;">
+        <label for="maxSuggestInput">1인당 제안 가능 개수</label>
+        <input type="number" id="maxSuggestInput" min="1" max="20" value="1">
+        <span>개</span>
+        <span style="flex: 1;"></span>
+        <button id="saveRulesBtn">저장</button>
+      </div>
+      <div class="okmsg" id="rulesSaved"></div>
+      <p class="hint">저장하면 학생 화면에 바로 나타나요.</p>
+    </div>
+
+    <div class="card">
+      <h3>🎞 제출된 영화 <span class="count-pill" id="adminSuggestCount">0</span></h3>
+      <ul class="admin-list" id="adminSuggestList"></ul>
+      <form id="adminAddForm" class="row" style="margin-top: 14px;" autocomplete="off">
+        <input type="text" id="adminAddInput" maxlength="50" placeholder="교사가 직접 항목 추가">
+        <button type="submit" class="ghost">추가</button>
+      </form>
+      <div class="err" id="adminAddErr"></div>
+      <p class="hint">조건에 맞지 않는 제목은 삭제하세요. 같은 제목(띄어쓰기·대소문자 무시)은 한 번만 들어갑니다.</p>
+    </div>
+
+    <div class="card" id="adminStartCard">
+      <h3>🗳️ 투표 설정</h3>
+      <div class="row">
+        <label for="maxVotesInput">1인당 투표 가능 개수</label>
+        <input type="number" id="maxVotesInput" min="1" value="1">
+        <span>개</span>
+        <span style="flex: 1;"></span>
+        <button id="startVoteBtn">▶ 투표 시작</button>
+      </div>
+      <div class="err" id="adminStartErr"></div>
+      <p class="hint">투표를 시작하면 학생 화면이 자동으로 투표 화면으로 바뀝니다.</p>
+    </div>
+
+    <div class="card hidden" id="adminVotingCard">
+      <h3>🔴 투표 진행 중</h3>
+      <div class="row" style="justify-content: space-between;">
+        <div>참여 인원 <span class="stat" id="voterCount">0</span> 명</div>
+        <button class="ok" id="endVoteBtn">투표 마감 · 결과 공개</button>
+      </div>
+      <p class="hint">1인당 최대 <b id="adminMaxVotes"></b>개 선택 · 학생들에게는 마감 전까지 결과가 보이지 않아요.</p>
+      <details>
+        <summary>현재 집계 미리 보기 (교사만)</summary>
+        <div id="adminTally" style="margin-top: 14px;"></div>
+      </details>
+    </div>
+
+    <div class="card">
+      <h3>⚙️ 기타</h3>
+      <div class="row">
+        <button class="ghost" id="backToSuggestBtn">↩ 의견 받기 단계로 되돌리기</button>
+        <button class="danger" id="resetBtn">전체 초기화</button>
+      </div>
+      <p class="hint">되돌리기: 투표 기록만 지우고 영화 목록은 유지합니다.<br>전체 초기화: 영화 목록·투표 기록을 모두 지웁니다(조건 문구는 유지).</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="row">
+    <button class="ghost small hidden" id="teacherLoginBtn">🔒 교사 로그인 (Google)</button>
+    <button class="ghost small hidden" id="backToAdminBtn">← 교사 화면으로</button>
+  </div>
+  🎬 모든 제안과 투표는 익명으로 처리됩니다
+</footer>
+
+<div class="toast" id="toast"></div>
+
+<script type="module" src="./app.js"></script>
+</body>
+</html>
